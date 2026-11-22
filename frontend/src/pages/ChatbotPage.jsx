@@ -46,6 +46,7 @@ export const ChatbotPage = () => {
   const [isListening, setIsListening] = useState(false);
 
   const messagesEndRef = useRef(null);
+  const recognitionRef = useRef(null);
 
   const ui = getUITranslation(language);
   const schema = getCrimeSchema(crimeType);
@@ -94,34 +95,61 @@ export const ChatbotPage = () => {
     }
   }, [sessionId]);
 
-  // Voice Speech Recognition Setup
+  // Voice Speech Recognition Setup (Multilingual Indic Support)
   const handleToggleVoice = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert('Speech recognition is not supported in this browser. Please use Google Chrome or Edge.');
+      alert('Speech recognition is supported in Google Chrome, Microsoft Edge, and modern mobile browsers.');
       return;
     }
 
     if (isListening) {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
       setIsListening(false);
       return;
     }
 
     try {
       const recognition = new SpeechRecognition();
-      recognition.lang = language === 'hi' ? 'hi-IN' : language === 'pa' ? 'pa-IN' : 'en-IN';
-      recognition.interimResults = false;
+      const langMap = {
+        en: 'en-IN',
+        auto: 'en-IN',
+        hi: 'hi-IN',
+        pa: 'pa-IN',
+        ta: 'ta-IN',
+        te: 'te-IN',
+        bn: 'bn-IN',
+        mr: 'mr-IN',
+        gu: 'gu-IN',
+      };
+      recognition.lang = langMap[language] || 'en-IN';
+      recognition.continuous = true;
+      recognition.interimResults = true;
 
       recognition.onstart = () => setIsListening(true);
       recognition.onend = () => setIsListening(false);
-      recognition.onerror = () => setIsListening(false);
+      recognition.onerror = (e) => {
+        console.warn('Speech recognition error:', e.error);
+        setIsListening(false);
+      };
       recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        setInputText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        let finalStr = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            finalStr += event.results[i][0].transcript + ' ';
+          }
+        }
+        if (finalStr) {
+          setInputText((prev) => (prev ? `${prev.trim()} ${finalStr.trim()}` : finalStr.trim()));
+        }
       };
 
+      recognitionRef.current = recognition;
       recognition.start();
     } catch (e) {
+      console.error('Speech recognition start failed:', e);
       setIsListening(false);
     }
   };
@@ -424,32 +452,37 @@ export const ChatbotPage = () => {
             }}
             className="p-3 sm:p-4 bg-[#F8F9FA] border-t border-[#E5E2DE] flex items-center gap-2"
           >
-            <button
-              type="button"
-              onClick={handleToggleVoice}
-              className={`p-3 rounded-2xl border transition-all ${
-                isListening
-                  ? 'bg-red-50 border-red-500 text-red-600 animate-pulse'
-                  : 'bg-white border-[#E5E2DE] text-[#64748B] hover:text-[#0F172A]'
-              }`}
-              title="Speak message"
-            >
-              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </button>
-
             <input
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder={ui.inputPlaceholder}
+              placeholder={isListening ? "Listening... Speak naturally in your language..." : ui.inputPlaceholder}
               disabled={loading}
-              className="flex-1 px-4 py-3 rounded-2xl bg-white border border-[#E5E2DE] focus:border-[#E6325B] focus:outline-none focus:ring-1 focus:ring-[#E6325B] text-[#0F172A] text-xs sm:text-sm placeholder-[#94A3B8] font-medium"
+              className={`flex-1 px-4 py-3 rounded-2xl bg-white border focus:outline-none text-[#0F172A] text-xs sm:text-sm placeholder-[#94A3B8] font-medium transition-all ${
+                isListening
+                  ? 'border-red-400 ring-2 ring-red-400/20'
+                  : 'border-[#E5E2DE] focus:border-[#E6325B] focus:ring-1 focus:ring-[#E6325B]'
+              }`}
             />
+
+            {/* Mic icon near the chatting option */}
+            <button
+              type="button"
+              onClick={handleToggleVoice}
+              className={`p-3 rounded-2xl border transition-all flex items-center justify-center shrink-0 shadow-sm ${
+                isListening
+                  ? 'bg-red-500 text-white border-red-600 animate-pulse'
+                  : 'bg-white hover:bg-slate-50 border-[#E5E2DE] text-[#0F172A] hover:text-[#E6325B]'
+              }`}
+              title={isListening ? 'Stop recording (रोकें)' : 'Speak message in any language (बोलकर बताएं)'}
+            >
+              {isListening ? <MicOff className="w-4 h-4 text-white" /> : <Mic className="w-4 h-4" />}
+            </button>
 
             <button
               type="submit"
               disabled={loading || !inputText.trim()}
-              className="px-6 py-3 rounded-2xl bg-[#E6325B] hover:bg-[#D0244C] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-[0_4px_14px_rgba(230,50,91,0.3)] disabled:opacity-40 transition-all"
+              className="px-6 py-3 rounded-2xl bg-[#E6325B] hover:bg-[#D0244C] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-[0_4px_14px_rgba(230,50,91,0.3)] disabled:opacity-40 transition-all shrink-0"
             >
               <Send className="w-3.5 h-3.5 text-white" />
               <span className="hidden sm:inline text-white">Send</span>
