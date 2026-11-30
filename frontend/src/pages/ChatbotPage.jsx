@@ -227,7 +227,7 @@ export const ChatbotPage = () => {
     if (!window.confirm('Are you sure you want to delete all session data immediately?')) return;
     try {
       if (sessionId) {
-        await fetch(`http://localhost:3000/api/chat?sessionId=${sessionId}`, { method: 'DELETE' });
+        await fetch(`/api/chat?sessionId=${sessionId}`, { method: 'DELETE' });
       }
     } catch (e) {}
 
