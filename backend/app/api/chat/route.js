@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { getSession, saveSession, deleteSession } from '@/models/ChatSession';
 import { processChatMessageWithGroq } from '@/services/groqChat';
 import { processChatMessage as processChatMessageWithGemini } from '@/services/geminiChat';
-import { calculateCompleteness, getMissingRequiredFields } from '../../../../shared/crimeSchemas.js';
+import { calculateCompleteness, getMissingRequiredFields } from '../../../shared/crimeSchemas.js';
 
 async function processIncomingChatMessage(params) {
   // Prefer Groq if key is set, otherwise try Gemini, otherwise fallback

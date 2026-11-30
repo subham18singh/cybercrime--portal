@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getComplaintRecord, updateComplaintRecord } from '@/models/Complaint';
 import { buildFormalEnglishComplaint, buildTranslatedComplaint } from '@/services/complaintTextBuilder';
-import { calculateCompleteness } from '../../../../../shared/crimeSchemas.js';
+import { calculateCompleteness } from '../../../../shared/crimeSchemas.js';
 
 export async function GET(request, { params }) {
   try {

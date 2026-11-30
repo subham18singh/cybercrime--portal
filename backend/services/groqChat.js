@@ -1,7 +1,7 @@
 import Groq from 'groq-sdk';
 import { z } from 'zod';
-import { getCrimeSchema, getMissingRequiredFields } from '../../shared/crimeSchemas.js';
-import { validateSingleField } from '../../shared/validators.js';
+import { getCrimeSchema, getMissingRequiredFields } from '../shared/crimeSchemas.js';
+import { validateSingleField } from '../shared/validators.js';
 import { processScriptedFallback } from './chatFlow.js';
 
 export const llmOutputSchema = z.object({

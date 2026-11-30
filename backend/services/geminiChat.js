@@ -1,7 +1,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { z } from 'zod';
-import { CRIME_TYPES, CRIME_SCHEMAS, getCrimeSchema, getMissingRequiredFields } from '../../shared/crimeSchemas.js';
-import { validateSingleField } from '../../shared/validators.js';
+import { CRIME_TYPES, CRIME_SCHEMAS, getCrimeSchema, getMissingRequiredFields } from '../shared/crimeSchemas.js';
+import { validateSingleField } from '../shared/validators.js';
 import { processScriptedFallback } from './chatFlow.js';
 
 // Zod Schema to strictly validate the LLM's structured JSON output

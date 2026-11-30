@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createComplaintRecord, listAllComplaints } from '@/models/Complaint';
 import { buildFormalEnglishComplaint, buildTranslatedComplaint } from '@/services/complaintTextBuilder';
-import { calculateCompleteness } from '../../../../shared/crimeSchemas.js';
+import { calculateCompleteness } from '../../../shared/crimeSchemas.js';
 
 export async function POST(request) {
   try {

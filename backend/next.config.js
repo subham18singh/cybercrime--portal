@@ -12,7 +12,7 @@ const nextConfig = {
   },
   webpack: (config) => {
     config.resolve.alias['@'] = path.resolve(__dirname);
-    config.resolve.alias['@shared'] = path.resolve(__dirname, '../shared');
+    config.resolve.alias['@shared'] = path.resolve(__dirname, 'shared');
     config.resolve.modules = [path.resolve(__dirname, 'node_modules'), 'node_modules'];
     return config;
   },

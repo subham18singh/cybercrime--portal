@@ -2,10 +2,10 @@
  * CYBERSHIELD AI - Deterministic Scripted Fallback Conversation Engine
  * Used when LLM API call fails or times out.
  */
-import { CRIME_TYPES, CRIME_SCHEMAS, getCrimeSchema, getMissingRequiredFields } from '../../shared/crimeSchemas.js';
-import { validateSingleField, parseDateString } from '../../shared/validators.js';
-import { parseIndianAmount } from '../../shared/indianNumbers.js';
-import { getUITranslation } from '../../shared/translations.js';
+import { CRIME_TYPES, CRIME_SCHEMAS, getCrimeSchema, getMissingRequiredFields } from '../shared/crimeSchemas.js';
+import { validateSingleField, parseDateString } from '../shared/validators.js';
+import { parseIndianAmount } from '../shared/indianNumbers.js';
+import { getUITranslation } from '../shared/translations.js';
 
 /**
  * Heuristically infers crime type from raw free-text message.
