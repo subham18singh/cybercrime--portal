@@ -91,7 +91,7 @@ export async function processChatMessageWithGroq({
     const groq = new Groq({ apiKey: groqApiKey });
     const systemPrompt = buildSystemInstruction(currentCrimeType, collectedData, currentPromptField);
 
-    const modelToUse = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+    const modelToUse = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
 
     const chatCompletion = await groq.chat.completions.create({
       messages: [
