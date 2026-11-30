@@ -91,20 +91,25 @@ export async function createComplaintRecord(data) {
 
   inMemoryComplaints.set(complaintId, record);
 
-  try {
-    const doc = await ComplaintModel.create(record);
-    return doc.toObject();
-  } catch (err) {
-    // If Mongo is unavailable, return memory record
-    return record;
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const doc = await ComplaintModel.create(record);
+      return doc.toObject();
+    } catch (err) {
+      // If Mongo is unavailable, return memory record
+      return record;
+    }
   }
+  return record;
 }
 
 export async function getComplaintRecord(complaintId) {
-  try {
-    const doc = await ComplaintModel.findOne({ complaintId });
-    if (doc) return doc.toObject();
-  } catch (err) {}
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const doc = await ComplaintModel.findOne({ complaintId });
+      if (doc) return doc.toObject();
+    } catch (err) {}
+  }
   return inMemoryComplaints.get(complaintId) || null;
 }
 
@@ -118,25 +123,29 @@ export async function updateComplaintRecord(complaintId, updates) {
   };
   inMemoryComplaints.set(complaintId, updated);
 
-  try {
-    const doc = await ComplaintModel.findOneAndUpdate(
-      { complaintId },
-      { $set: updates },
-      { new: true }
-    );
-    if (doc) return doc.toObject();
-  } catch (err) {}
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const doc = await ComplaintModel.findOneAndUpdate(
+        { complaintId },
+        { $set: updates },
+        { new: true }
+      );
+      if (doc) return doc.toObject();
+    } catch (err) {}
+  }
 
   return updated;
 }
 
 export async function listAllComplaints(limit = 20) {
-  try {
-    const docs = await ComplaintModel.find().sort({ createdAt: -1 }).limit(limit);
-    if (docs && docs.length > 0) {
-      return docs.map((d) => d.toObject());
-    }
-  } catch (err) {}
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const docs = await ComplaintModel.find().sort({ createdAt: -1 }).limit(limit);
+      if (docs && docs.length > 0) {
+        return docs.map((d) => d.toObject());
+      }
+    } catch (err) {}
+  }
 
   return Array.from(inMemoryComplaints.values())
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))

@@ -71,18 +71,20 @@ export const ChatSessionModel =
   mongoose.models.ChatSession || mongoose.model('ChatSession', ChatSessionSchema);
 
 export async function getSession(sessionId) {
-  try {
-    const session = await ChatSessionModel.findOne({ sessionId });
-    if (session) {
-      return {
-        ...session.toObject(),
-        collectedData: session.collectedData instanceof Map
-          ? Object.fromEntries(session.collectedData)
-          : session.collectedData || {},
-      };
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const session = await ChatSessionModel.findOne({ sessionId });
+      if (session) {
+        return {
+          ...session.toObject(),
+          collectedData: session.collectedData instanceof Map
+            ? Object.fromEntries(session.collectedData)
+            : session.collectedData || {},
+        };
+      }
+    } catch (err) {
+      // Fall back to memory store
     }
-  } catch (err) {
-    // Fall back to memory store
   }
   return inMemorySessions.get(sessionId) || null;
 }
@@ -96,14 +98,16 @@ export async function saveSession(sessionId, sessionData) {
 
   inMemorySessions.set(sessionId, data);
 
-  try {
-    await ChatSessionModel.findOneAndUpdate(
-      { sessionId },
-      { $set: data },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-  } catch (err) {
-    // If Mongo is offline, session is already preserved in inMemorySessions
+  if (mongoose.connection.readyState === 1) {
+    try {
+      await ChatSessionModel.findOneAndUpdate(
+        { sessionId },
+        { $set: data },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    } catch (err) {
+      // If Mongo is offline, session is already preserved in inMemorySessions
+    }
   }
 
   return data;
@@ -111,9 +115,11 @@ export async function saveSession(sessionId, sessionData) {
 
 export async function deleteSession(sessionId) {
   inMemorySessions.delete(sessionId);
-  try {
-    await ChatSessionModel.deleteOne({ sessionId });
-  } catch (err) {
-    // Ignore offline mongo
+  if (mongoose.connection.readyState === 1) {
+    try {
+      await ChatSessionModel.deleteOne({ sessionId });
+    } catch (err) {
+      // Ignore offline mongo
+    }
   }
 }

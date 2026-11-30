@@ -9,6 +9,13 @@ if (!cached) {
 }
 
 export async function connectDB() {
+  // If in production without a valid remote mongodb:// string (e.g. Atlas), skip attempting localhost
+  if (!process.env.MONGODB_URI || process.env.MONGODB_URI.includes('localhost') || process.env.MONGODB_URI.includes('127.0.0.1')) {
+    if (process.env.NODE_ENV === 'production') {
+      return null;
+    }
+  }
+
   if (cached.conn) {
     return cached.conn;
   }
