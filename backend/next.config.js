@@ -16,6 +16,30 @@ const nextConfig = {
     config.resolve.modules = [path.resolve(__dirname, 'node_modules'), 'node_modules'];
     return config;
   },
+  async rewrites() {
+    return [
+      {
+        source: '/',
+        destination: '/index.html',
+      },
+      {
+        source: '/chat',
+        destination: '/index.html',
+      },
+      {
+        source: '/review',
+        destination: '/index.html',
+      },
+      {
+        source: '/dashboard',
+        destination: '/index.html',
+      },
+      {
+        source: '/evidence',
+        destination: '/index.html',
+      },
+    ];
+  },
   async headers() {
     return [
       {
