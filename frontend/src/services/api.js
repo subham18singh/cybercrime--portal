@@ -41,13 +41,13 @@ export const apiService = {
 
   // AI Chat & Assistance
   sendChatMessage: (payload) => apiClient.post('/chat', payload),
-  getChatHistory: (conversationId) => apiClient.get(`/chat/${conversationId}`),
+  getChatHistory: (sessionId) => apiClient.get('/chat', { params: { sessionId } }),
 
   // Complaints & Drafts
-  createComplaint: (data) => apiClient.post('/complaints', data),
-  getComplaints: (params) => apiClient.get('/complaints', { params }),
-  getComplaintById: (id) => apiClient.get(`/complaints/${id}`),
-  updateComplaint: (id, data) => apiClient.put(`/complaints/${id}`, data),
+  createComplaint: (data) => apiClient.post('/complaint', data),
+  getComplaints: (params) => apiClient.get('/complaint', { params }),
+  getComplaintById: (id) => apiClient.get(`/complaint/${id}`),
+  updateComplaint: (id, data) => apiClient.put(`/complaint/${id}`, data),
   calculateCompleteness: (id) => apiClient.get(`/complaints/${id}/completeness`),
 
   // AI Cybercrime Classification
