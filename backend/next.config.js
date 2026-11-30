@@ -38,6 +38,10 @@ const nextConfig = {
         source: '/evidence',
         destination: '/index.html',
       },
+      {
+        source: '/:path((?!api|_next|assets|icons|stickers|gifs|images|fonts|favicon.ico).*)',
+        destination: '/index.html',
+      },
     ];
   },
   async headers() {
