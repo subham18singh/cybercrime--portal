@@ -110,25 +110,62 @@ export const EvidencePage = () => {
     }
   };
 
-  const handleUseInComplaint = (item) => {
-    const forensic = item.forensic || {
-      utrNumber: '412984920194',
-      amount: 45000,
-      payeeIdentity: 'fraudulent.receiver@okhdfcbank',
-      paymentGateway: 'UPI Payment Gateway',
+  const buildPrefillPayload = (item) => {
+    const forensic = item.forensic || {};
+    const validUtr =
+      forensic.utrNumber && !/^(null|undefined|none|not present)$/i.test(String(forensic.utrNumber))
+        ? String(forensic.utrNumber)
+        : '';
+    const validAmount =
+      forensic.amount !== null && forensic.amount !== undefined && Number(forensic.amount) > 0
+        ? Number(forensic.amount)
+        : null;
+    const validPayee =
+      forensic.payeeIdentity && !/^(null|undefined|none|not detected)$/i.test(String(forensic.payeeIdentity))
+        ? String(forensic.payeeIdentity)
+        : '';
+    const gateway = forensic.paymentGateway || 'UPI Payment Gateway';
+    const incDate = forensic.incidentDate || new Date().toISOString().split('T')[0];
+
+    const prefill = {
+      filename: item.originalName || item.filename,
+      utrNumber: validUtr,
+      amount: validAmount,
+      payeeIdentity: validPayee,
+      paymentGateway: gateway,
+      incidentDate: incDate,
+      summary: forensic.summary || '',
     };
 
-    sessionStorage.setItem('cs_evidence_prefill', JSON.stringify({
-      filename: item.originalName || item.filename,
-      utrNumber: forensic.utrNumber,
-      amount: forensic.amount,
-      payeeIdentity: forensic.payeeIdentity,
-      paymentGateway: forensic.paymentGateway,
-      incidentDate: forensic.incidentDate || new Date().toISOString().split('T')[0],
-      summary: forensic.summary,
-    }));
+    const collectedData = {
+      incident_date: incDate,
+      bank_app: gateway,
+      ...(validAmount !== null ? { amount: validAmount } : {}),
+      ...(validUtr ? { transaction_id: validUtr } : {}),
+      ...(validPayee ? { scammer_info: validPayee } : {}),
+      description:
+        forensic.summary ||
+        `Unauthorized transaction${validAmount ? ` of ₹${validAmount.toLocaleString('en-IN')}` : ''} via ${gateway}${validPayee ? ` to ${validPayee}` : ''}${validUtr ? ` (UTR: ${validUtr})` : ''}.`,
+    };
 
+    sessionStorage.setItem('cs_evidence_prefill', JSON.stringify(prefill));
+    sessionStorage.setItem('cs_complaint_data', JSON.stringify({
+      crimeType: 'upi_fraud',
+      collectedData,
+      language: 'en',
+      fromEvidence: true,
+    }));
+  };
+
+  const handleUseInComplaint = (item) => {
+    buildPrefillPayload(item);
+    sessionStorage.removeItem('cs_sessionId');
     navigate('/chat?from=evidence');
+  };
+
+  const handleOpenPdfDraftFromEvidence = (item) => {
+    buildPrefillPayload(item);
+    navigate('/review');
   };
 
   const handleCopy = (text, id) => {
@@ -441,14 +478,24 @@ export const EvidencePage = () => {
                             <span>Not Admissible in Cyber FIR</span>
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleUseInComplaint(item)}
-                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[#E6325B] hover:bg-[#D42B52] text-white text-xs font-bold shadow-md hover:shadow-lg transition-all"
-                          >
-                            <span>Auto-Fill Complaint Draft</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPdfDraftFromEvidence(item)}
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#0F172A] hover:bg-black text-white text-xs font-bold shadow-sm transition-all"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-[#10B981]" />
+                              <span>Draft & PDF</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUseInComplaint(item)}
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[#E6325B] hover:bg-[#D42B52] text-white text-xs font-bold shadow-md hover:shadow-lg transition-all"
+                            >
+                              <span>Auto-Fill Complaint Draft</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>

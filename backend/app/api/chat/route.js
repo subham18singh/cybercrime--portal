@@ -16,7 +16,7 @@ async function processIncomingChatMessage(params) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    let { sessionId, message, lang = 'en', consent = true } = body;
+    let { sessionId, message, lang = 'en', consent = true, clientState = null } = body;
 
     if (!message || typeof message !== 'string') {
       return NextResponse.json({ error: 'Message text is required.' }, { status: 400 });
@@ -27,19 +27,35 @@ export async function POST(request) {
       sessionId = 'cs_' + crypto.randomUUID();
     }
 
-    // Retrieve or initialize session
+    // Retrieve or initialize session (restore from clientState on serverless cold starts / evidence prefill)
     let session = await getSession(sessionId);
     if (!session) {
+      const initialData = {};
+      if (clientState?.collectedData && typeof clientState.collectedData === 'object') {
+        for (const [k, v] of Object.entries(clientState.collectedData)) {
+          if (v !== undefined && v !== null && v !== '' && !/^(null|undefined)$/i.test(String(v))) {
+            initialData[k] = v;
+          }
+        }
+      }
       session = {
         sessionId,
-        crimeType: null,
+        crimeType: clientState?.crimeType || null,
         language: lang,
         consentGiven: Boolean(consent),
-        currentPromptField: null,
-        collectedData: {},
+        currentPromptField: clientState?.currentPromptField || null,
+        collectedData: initialData,
         messages: [],
         isCompleted: false,
       };
+    } else if (clientState?.collectedData && typeof clientState.collectedData === 'object') {
+      session.collectedData = {
+        ...clientState.collectedData,
+        ...(session.collectedData || {}),
+      };
+      if (!session.crimeType && clientState.crimeType) {
+        session.crimeType = clientState.crimeType;
+      }
     }
 
     // Add user message to history

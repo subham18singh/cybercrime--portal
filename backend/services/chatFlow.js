@@ -127,22 +127,26 @@ export function extractFieldsFromText(text, currentCrimeType = null) {
     extracted.victim_phone = phoneMatch[1];
   }
 
-  // 4. UPI ID extraction
+  // 4. UPI ID or Suspect Payee extraction
   const upiMatch = text.match(/([a-zA-Z0-9.\-_]{2,64}@[a-zA-Z0-9]{2,32})/);
   if (upiMatch) {
-    if (currentCrimeType === CRIME_TYPES.UPI_FRAUD) {
-      extracted.scammer_info = upiMatch[1];
+    extracted.scammer_info = upiMatch[1];
+  } else {
+    const payeePhrase = text.match(/(?:suspect(?:'s)?\s*(?:upi\s*id|payee|name)|payee(?:\s*identity)?|scammer(?:\s*info)?)\s*(?:is|:)\s*([a-zA-Z0-9._@\-\s]{2,50}?)(?=[.,;\n]|\s+and\b|$)/i);
+    if (payeePhrase && !/^(?:null|none|na|n\/a|unknown)$/i.test(payeePhrase[1].trim())) {
+      extracted.scammer_info = payeePhrase[1].trim();
     }
   }
 
-  // 5. UTR / Transaction ID extraction
-  const utrMatch = text.match(/(?:utr|txn|ref|transaction\s*id)[\s:#-]*([a-zA-Z0-9]{8,22})/i);
-  if (utrMatch) {
+  // 5. UTR / Transaction ID extraction (ignore null/none placeholders)
+  const utrMatch = text.match(/(?:utr|txn|ref(?:erence)?|transaction\s*id)(?:\s*(?:no|number|id))?\s*(?:is|:|#|-)?\s*([a-zA-Z0-9]{8,22})\b/i) ||
+                   text.match(/\b([0-9]{12})\b/);
+  if (utrMatch && !/^(?:null|none|undefined|reference)$/i.test(utrMatch[1])) {
     extracted.transaction_id = utrMatch[1];
   }
 
   // 6. Bank / App extraction
-  const bankMatch = text.match(/\b(sbi|hdfc|icici|axis|pnb|bob|kotak|gpay|google\s*pay|phonepe|paytm|cred)\b/i);
+  const bankMatch = text.match(/\b(google\s*pay|gpay|phonepe|paytm|sbi|yono\s*sbi|hdfc|icici|axis|pnb|bob|kotak|cred|bhim|upi)\b/i);
   if (bankMatch) {
     extracted.bank_app = bankMatch[1].toUpperCase();
   }
@@ -176,8 +180,11 @@ export function processScriptedFallback({
   const updatedData = { ...collectedData };
   const lowerMsg = message.trim().toLowerCase();
 
-  // 1. Check if user is asking a common question
-  if (lowerMsg.includes('1930') || lowerMsg.includes('what is 1930') || lowerMsg.includes('help line')) {
+  // 1. Check if user is asking an explicit FAQ question (do NOT hijack incident narratives mentioning "police")
+  const is1930Question =
+    /\bwhat\s+is\s+1930\b|\babout\s+1930\b|\bhelp\s*line\b/i.test(lowerMsg) ||
+    (lowerMsg.includes('1930') && lowerMsg.includes('?'));
+  if (is1930Question) {
     return {
       reply: 'Helpline 1930 is the National Cybercrime Financial Fraud Helpline operated by the Ministry of Home Affairs (I4C). Calling within the first 2 hours allows banks to freeze illicit transactions.',
       crimeType,
@@ -188,7 +195,11 @@ export function processScriptedFallback({
     };
   }
 
-  if (lowerMsg.includes('safe') || lowerMsg.includes('privacy') || lowerMsg.includes('police')) {
+  const isPrivacyQuestion =
+    (/\b(is\s+(?:this|it)\s+safe|data\s+safe|privacy|encrypted|who\s+can\s+see|official\s+police)\b/i.test(lowerMsg) ||
+      (/\bsafe\b|\bpolice\b/i.test(lowerMsg) && lowerMsg.includes('?'))) &&
+    lowerMsg.length < 100;
+  if (isPrivacyQuestion) {
     return {
       reply: 'Your data is encrypted and used only to synthesize your formal complaint document. We do not store unredacted bank records.',
       crimeType,

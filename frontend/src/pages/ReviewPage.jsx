@@ -22,30 +22,93 @@ export const ReviewPage = () => {
   const [downloading, setDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
 
-  // Initialize complaint immediately (0ms delay) from client storage or create standard template
+  const saveComplaintLocally = (record) => {
+    try {
+      const existing = JSON.parse(localStorage.getItem('cs_local_complaints') || '[]');
+      const normalized = {
+        complaintId: record.complaintId,
+        crimeType: record.crimeType,
+        language: record.language || 'en',
+        complainant: record.complainant || {
+          name: record.collectedData?.victim_name || 'Complainant',
+          phone: record.collectedData?.victim_phone || '',
+          email: record.collectedData?.victim_email || '',
+        },
+        incident: record.incident || {
+          date: record.collectedData?.incident_date || new Date().toISOString().split('T')[0],
+          description: record.collectedData?.description || 'Incident report prepared via CyberShield AI.',
+        },
+        financialLoss: record.financialLoss || {
+          amount: record.collectedData?.amount ? Number(record.collectedData.amount) : 0,
+          transactionId: record.collectedData?.transaction_id || '',
+          bankApp: record.collectedData?.bank_app || '',
+          scammerContact: record.collectedData?.scammer_info || '',
+        },
+        collectedData: record.collectedData || {},
+        formalEnglishText: record.formalEnglishText,
+        translatedText: record.translatedText,
+        completenessScore: record.completenessScore ?? calculateCompleteness(record.crimeType, record.collectedData || {}),
+        status: record.status || 'draft',
+        acknowledgementNumber: record.acknowledgementNumber || '',
+        createdAt: record.createdAt || new Date().toISOString(),
+      };
+      const filtered = existing.filter((c) => c.complaintId !== normalized.complaintId);
+      localStorage.setItem('cs_local_complaints', JSON.stringify([normalized, ...filtered].slice(0, 25)));
+    } catch (e) {}
+  };
+
+  // Initialize complaint immediately (0ms delay) from client storage or OCR evidence prefill
   const [complaint, setComplaint] = useState(() => {
+    let prefill = null;
+    try {
+      const rawEv = sessionStorage.getItem('cs_evidence_prefill');
+      if (rawEv) prefill = JSON.parse(rawEv);
+    } catch (e) {}
+
+    const evidenceFields = prefill ? {
+      ...(prefill.incidentDate ? { incident_date: prefill.incidentDate } : {}),
+      ...(prefill.paymentGateway ? { bank_app: prefill.paymentGateway } : {}),
+      ...(prefill.amount && Number(prefill.amount) > 0 ? { amount: Number(prefill.amount) } : {}),
+      ...(prefill.utrNumber && !/^(null|undefined)$/i.test(String(prefill.utrNumber)) ? { transaction_id: String(prefill.utrNumber) } : {}),
+      ...(prefill.payeeIdentity && !/^(null|undefined)$/i.test(String(prefill.payeeIdentity)) ? { scammer_info: String(prefill.payeeIdentity) } : {}),
+      ...(prefill.summary ? { description: prefill.summary } : {}),
+    } : {};
+
     try {
       const stored = sessionStorage.getItem('cs_complaint_data');
       if (stored) {
         const parsed = JSON.parse(stored);
-        const collected = parsed.collectedData || {};
+        const collected = { ...evidenceFields, ...(parsed.collectedData || {}) };
         const crimeType = parsed.crimeType || 'upi_fraud';
         const lang = parsed.language || 'en';
 
         return {
-          complaintId: `CS-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
+          complaintId: parsed.complaintId || `CS-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
           crimeType,
           collectedData: collected,
           language: lang,
-          formalEnglishText: parsed.formalEnglishText || buildFormalEnglishComplaint({ crimeType, collectedData: collected }),
-          translatedText: parsed.translatedText || buildTranslatedComplaint({ crimeType, collectedData: collected }, lang),
+          formalEnglishText: buildFormalEnglishComplaint({ crimeType, collectedData: collected }),
+          translatedText: buildTranslatedComplaint({ crimeType, collectedData: collected }, lang),
           completenessScore: calculateCompleteness(crimeType, collected),
           status: 'ready',
         };
       }
     } catch (e) {}
 
-    // Fallback default draft if user opened /review directly
+    if (Object.keys(evidenceFields).length > 0) {
+      return {
+        complaintId: `CS-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
+        crimeType: 'upi_fraud',
+        collectedData: evidenceFields,
+        language: 'en',
+        formalEnglishText: buildFormalEnglishComplaint({ crimeType: 'upi_fraud', collectedData: evidenceFields }),
+        translatedText: buildTranslatedComplaint({ crimeType: 'upi_fraud', collectedData: evidenceFields }, 'hi'),
+        completenessScore: calculateCompleteness('upi_fraud', evidenceFields),
+        status: 'draft',
+      };
+    }
+
+    // Fallback default draft if user opened /review directly without chat or evidence
     const defaultData = {
       victim_name: 'Complainant',
       victim_phone: '9876543210',
@@ -74,9 +137,10 @@ export const ReviewPage = () => {
     setDraftBuffer(activeTab === 'english' ? complaint.formalEnglishText : complaint.translatedText);
   }, [activeTab, complaint.formalEnglishText, complaint.translatedText]);
 
-  // Sync with backend asynchronously in background (non-blocking)
+  // Sync with backend asynchronously in background and register locally for Case Records
   useEffect(() => {
     if (!complaint) return;
+    saveComplaintLocally(complaint);
 
     apiService.createComplaint({
       crimeType: complaint.crimeType,
@@ -85,10 +149,14 @@ export const ReviewPage = () => {
     })
       .then((res) => {
         if (res && res.complaint && res.complaint.complaintId) {
-          setComplaint((prev) => ({
-            ...prev,
-            complaintId: res.complaint.complaintId,
-          }));
+          setComplaint((prev) => {
+            const synced = {
+              ...prev,
+              complaintId: res.complaint.complaintId,
+            };
+            saveComplaintLocally(synced);
+            return synced;
+          });
         }
       })
       .catch(() => {
@@ -170,6 +238,7 @@ export const ReviewPage = () => {
     };
     setComplaint(updated);
     sessionStorage.setItem('cs_complaint_data', JSON.stringify(updated));
+    saveComplaintLocally(updated);
     setIsEditingDraft(false);
   };
 
@@ -224,6 +293,7 @@ export const ReviewPage = () => {
     setComplaint(updated);
     setDraftBuffer(activeTab === 'english' ? newEnglish : newTranslated);
     sessionStorage.setItem('cs_complaint_data', JSON.stringify(updated));
+    saveComplaintLocally(updated);
 
     apiService.updateComplaint(complaint.complaintId, {
       collectedData: updatedCollected,

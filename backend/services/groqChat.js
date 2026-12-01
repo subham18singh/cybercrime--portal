@@ -91,26 +91,55 @@ export async function processChatMessageWithGroq({
     const groq = new Groq({ apiKey: groqApiKey });
     const systemPrompt = buildSystemInstruction(currentCrimeType, collectedData, currentPromptField);
 
-    const modelToUse = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+    const candidateModels = Array.from(new Set([
+      process.env.GROQ_MODEL,
+      'llama-3.3-70b-versatile',
+      'llama-3.1-8b-instant',
+      'qwen/qwen3-32b',
+    ].filter(Boolean)));
 
-    const chatCompletion = await groq.chat.completions.create({
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: message },
-      ],
-      model: modelToUse,
-      response_format: { type: 'json_object' },
-      temperature: 0.1,
-      max_tokens: 1024,
-    });
+    let responseContent = null;
+    let usedModel = candidateModels[0];
+    let lastError = null;
 
-    const responseContent = chatCompletion.choices[0]?.message?.content;
+    for (const modelToUse of candidateModels) {
+      try {
+        const chatCompletion = await groq.chat.completions.create({
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: message },
+          ],
+          model: modelToUse,
+          response_format: { type: 'json_object' },
+          temperature: 0.1,
+          max_tokens: 1024,
+        });
+        const content = chatCompletion.choices[0]?.message?.content;
+        if (content) {
+          responseContent = content;
+          usedModel = modelToUse;
+          break;
+        }
+      } catch (modelErr) {
+        lastError = modelErr;
+        console.warn(`Groq model "${modelToUse}" failed:`, modelErr.message);
+      }
+    }
+
     if (!responseContent) {
-      throw new Error('GROQ_EMPTY_RESPONSE');
+      throw lastError || new Error('GROQ_EMPTY_RESPONSE');
     }
 
     const rawJson = JSON.parse(responseContent);
-    const validatedLLM = llmOutputSchema.parse(rawJson);
+    const validIntents = ['answer', 'question', 'correction', 'off_topic', 'greeting'];
+    const sanitizedJson = {
+      language: typeof rawJson.language === 'string' && rawJson.language.trim() ? rawJson.language.trim() : (language || 'en'),
+      intent: validIntents.includes(rawJson.intent) ? rawJson.intent : 'answer',
+      crimeType: typeof rawJson.crimeType === 'string' && rawJson.crimeType.trim() && rawJson.crimeType !== 'null' ? rawJson.crimeType.trim() : null,
+      extracted: rawJson.extracted && typeof rawJson.extracted === 'object' && !Array.isArray(rawJson.extracted) ? rawJson.extracted : {},
+      reply: typeof rawJson.reply === 'string' && rawJson.reply.trim() ? rawJson.reply.trim() : 'Thank you. I have recorded these incident details.',
+    };
+    const validatedLLM = llmOutputSchema.parse(sanitizedJson);
 
     let effectiveCrimeType = currentCrimeType || validatedLLM.crimeType;
     const updatedData = { ...collectedData };
@@ -118,8 +147,14 @@ export async function processChatMessageWithGroq({
     // Validate each extracted field through our strict Zod validators
     const validationErrors = [];
     for (const [key, rawVal] of Object.entries(validatedLLM.extracted || {})) {
-      if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
-        const result = validateSingleField(key, rawVal, effectiveCrimeType);
+      const strVal = typeof rawVal === 'string' ? rawVal.trim() : rawVal;
+      if (
+        strVal !== undefined &&
+        strVal !== null &&
+        strVal !== '' &&
+        !/^(null|undefined|none|n\/a)$/i.test(String(strVal))
+      ) {
+        const result = validateSingleField(key, strVal, effectiveCrimeType);
         if (result.success) {
           updatedData[key] = result.data;
         } else {
@@ -164,10 +199,8 @@ export async function processChatMessageWithGroq({
     const nextFieldDef = schema.fieldDefinitions[nextFieldKey];
 
     let combinedReply = validatedLLM.reply;
-    if (validatedLLM.intent === 'question' || validatedLLM.intent === 'greeting') {
-      if (!combinedReply.toLowerCase().includes(nextFieldKey)) {
-        combinedReply += `\n\n${nextFieldDef?.promptQuestion || `Please provide: ${nextFieldDef?.label}`}`;
-      }
+    if (nextFieldDef && !combinedReply.includes('?')) {
+      combinedReply += `\n\n${nextFieldDef.promptQuestion || `Please provide: ${nextFieldDef.label}`}`;
     }
 
     return {
@@ -178,6 +211,7 @@ export async function processChatMessageWithGroq({
       isCompleted: false,
       language: validatedLLM.language || language,
       engine: 'groq',
+      model: usedModel,
       fallbackUsed: false,
     };
   } catch (err) {

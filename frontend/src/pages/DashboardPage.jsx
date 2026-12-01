@@ -19,9 +19,25 @@ export const DashboardPage = () => {
   const fetchComplaints = async () => {
     try {
       setLoading(true);
+      let localList = [];
+      try {
+        localList = JSON.parse(localStorage.getItem('cs_local_complaints') || '[]');
+      } catch (e) {}
+
       const res = await apiService.getComplaints();
-      if (res && res.complaints && res.complaints.length > 0) {
-        setComplaints(res.complaints);
+      const serverList = (res && res.complaints) ? res.complaints : [];
+
+      // Merge local registered complaints with server complaints (deduped by complaintId)
+      const mergedMap = new Map();
+      for (const item of [...localList, ...serverList]) {
+        if (item?.complaintId && !mergedMap.has(item.complaintId)) {
+          mergedMap.set(item.complaintId, item);
+        }
+      }
+      const combined = Array.from(mergedMap.values());
+
+      if (combined.length > 0) {
+        setComplaints(combined);
       } else {
         // High quality seed data so dashboard is immediately functional and populated
         const sampleComplaints = [

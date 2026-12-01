@@ -10,7 +10,7 @@ import EmergencyGoldenBanner from '../components/EmergencyGoldenBanner';
 import LanguageSelector from '../components/LanguageSelector';
 import ChatFieldTracker from '../components/ChatFieldTracker';
 import { getUITranslation } from '@shared/translations.js';
-import { CRIME_TYPES, getCrimeSchema } from '@shared/crimeSchemas.js';
+import { CRIME_TYPES, getCrimeSchema, calculateCompleteness } from '@shared/crimeSchemas.js';
 
 export const ChatbotPage = () => {
   const navigate = useNavigate();
@@ -63,9 +63,39 @@ export const ChatbotPage = () => {
       if (rawEvidence) {
         const parsed = JSON.parse(rawEvidence);
         setLinkedEvidence(parsed);
+
+        const prefillFields = {
+          ...(parsed.incidentDate ? { incident_date: parsed.incidentDate } : {}),
+          ...(parsed.paymentGateway ? { bank_app: parsed.paymentGateway } : {}),
+          ...(parsed.amount && Number(parsed.amount) > 0 ? { amount: Number(parsed.amount) } : {}),
+          ...(parsed.utrNumber && !/^(null|undefined)$/i.test(String(parsed.utrNumber)) ? { transaction_id: String(parsed.utrNumber) } : {}),
+          ...(parsed.payeeIdentity && !/^(null|undefined)$/i.test(String(parsed.payeeIdentity)) ? { scammer_info: String(parsed.payeeIdentity) } : {}),
+          ...(parsed.summary ? { description: parsed.summary } : {}),
+        };
+
+        setCrimeType((prev) => prev || CRIME_TYPES.UPI_FRAUD);
+        setCollectedData((prev) => {
+          const merged = { ...prefillFields, ...prev };
+          setCompleteness(calculateCompleteness(CRIME_TYPES.UPI_FRAUD, merged));
+          return merged;
+        });
+
         setInputText((prev) => {
           if (!prev) {
-            return `I was defrauded of ₹${Number(parsed.amount).toLocaleString('en-IN')} via ${parsed.paymentGateway}. The suspect's UPI ID is ${parsed.payeeIdentity} and the transaction reference UTR is ${parsed.utrNumber}. Please prepare my police complaint.`;
+            const parts = [];
+            if (parsed.amount && Number(parsed.amount) > 0) {
+              parts.push(`I was defrauded of ₹${Number(parsed.amount).toLocaleString('en-IN')} via ${parsed.paymentGateway || 'UPI'}.`);
+            } else {
+              parts.push(`I suffered a ${parsed.paymentGateway || 'UPI'} payment fraud.`);
+            }
+            if (parsed.payeeIdentity && !/^(null|undefined)$/i.test(String(parsed.payeeIdentity))) {
+              parts.push(`Suspect payee ID: ${parsed.payeeIdentity}.`);
+            }
+            if (parsed.utrNumber && !/^(null|undefined)$/i.test(String(parsed.utrNumber))) {
+              parts.push(`Transaction UTR is ${parsed.utrNumber}.`);
+            }
+            parts.push('Please help me complete my cybercrime complaint.');
+            return parts.join(' ');
           }
           return prev;
         });
@@ -74,6 +104,18 @@ export const ChatbotPage = () => {
       console.error('Evidence prefill parsing error:', e);
     }
   }, []);
+
+  // Continuously sync collected complaint state to sessionStorage so Draft & PDF stay updated
+  useEffect(() => {
+    if (crimeType || Object.keys(collectedData || {}).length > 0) {
+      sessionStorage.setItem('cs_complaint_data', JSON.stringify({
+        crimeType: crimeType || CRIME_TYPES.UPI_FRAUD,
+        collectedData,
+        language,
+        sessionId,
+      }));
+    }
+  }, [crimeType, collectedData, language, sessionId]);
 
   // Resume session if sessionId exists in query or storage
   useEffect(() => {
@@ -181,6 +223,11 @@ export const ChatbotPage = () => {
         message: msgToSend,
         lang: language,
         consent: consentGiven,
+        clientState: {
+          crimeType,
+          collectedData,
+          currentPromptField,
+        },
       });
 
       if (res.sessionId && !sessionId) {
@@ -283,12 +330,24 @@ export const ChatbotPage = () => {
               <div>
                 <div className="text-xs font-bold text-[#0F172A] flex items-center gap-2">
                   <span>Forensic Evidence Linked: {linkedEvidence.filename}</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    UTR #{linkedEvidence.utrNumber}
-                  </span>
+                  {linkedEvidence.utrNumber ? (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      UTR #{linkedEvidence.utrNumber}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      OCR EXTRACTED
+                    </span>
+                  )}
                 </div>
                 <div className="text-[11px] text-[#475569] mt-0.5 font-medium">
-                  Amount: <strong className="text-[#E6325B]">₹{Number(linkedEvidence.amount).toLocaleString('en-IN')}</strong> • Payee: <strong className="text-[#0F172A]">{linkedEvidence.payeeIdentity}</strong> • Platform: <strong className="text-[#0F172A]">{linkedEvidence.paymentGateway}</strong>
+                  {linkedEvidence.amount ? (
+                    <>Amount: <strong className="text-[#E6325B]">₹{Number(linkedEvidence.amount).toLocaleString('en-IN')}</strong> • </>
+                  ) : null}
+                  {linkedEvidence.payeeIdentity ? (
+                    <>Payee: <strong className="text-[#0F172A]">{linkedEvidence.payeeIdentity}</strong> • </>
+                  ) : null}
+                  Platform: <strong className="text-[#0F172A]">{linkedEvidence.paymentGateway}</strong>
                 </div>
               </div>
             </div>
