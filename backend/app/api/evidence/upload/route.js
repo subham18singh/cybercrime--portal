@@ -1,16 +1,21 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { analyzeEvidenceDocument } from '@/services/visionForensics';
 
-const ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.pdf', '.mp3', '.wav', '.m4a', '.ogg'];
+export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
+
+const ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.pdf', '.mp3', '.wav', '.m4a', '.ogg'];
 const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15 MB
 
 export async function POST(request) {
   try {
     const formData = await request.formData();
     const file = formData.get('file');
+    const clientOcrText = formData.get('ocrText');
 
     if (!file) {
       return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
@@ -25,7 +30,7 @@ export async function POST(request) {
 
     if (!ALLOWED_EXTENSIONS.includes(ext)) {
       return NextResponse.json({
-        error: `Unsupported file format (${ext}). Allowed: PNG, JPG, PDF, MP3, WAV, M4A.`,
+        error: `Unsupported file format (${ext}). Allowed: PNG, JPG, WEBP, PDF, MP3, WAV, M4A.`,
       }, { status: 400 });
     }
 
@@ -34,22 +39,31 @@ export async function POST(request) {
     const uniqueId = crypto.randomBytes(6).toString('hex');
     const safeFilename = `${safeBase}_${uniqueId}${ext}`;
 
-    const uploadsDir = path.join(process.cwd(), 'uploads');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
-    const filePath = path.join(uploadsDir, safeFilename);
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    fs.writeFileSync(filePath, buffer);
+    // Use /tmp on serverless runtimes (Vercel root filesystem is read-only) and keep disk persistence non-fatal
+    const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    const uploadsDir = isServerless
+      ? path.join(os.tmpdir(), 'cybershield_uploads')
+      : path.join(process.cwd(), 'uploads');
 
-    // Perform True Multimodal Vision OCR, Document Classification & Tamper Analysis
+    try {
+      if (!fs.existsSync(uploadsDir)) {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+      }
+      const filePath = path.join(uploadsDir, safeFilename);
+      fs.writeFileSync(filePath, buffer);
+    } catch (fsErr) {
+      console.warn('Non-fatal evidence disk persistence skipped:', fsErr.message);
+    }
+
+    // Perform Multimodal Vision OCR / Tesseract OCR, Document Classification & Tamper Analysis
     const forensic = await analyzeEvidenceDocument({
       buffer,
       rawFilename,
       mimetype: file.type || `image/${ext.replace('.', '')}`,
+      clientOcrText: typeof clientOcrText === 'string' ? clientOcrText : '',
     });
 
     return NextResponse.json({
@@ -66,6 +80,8 @@ export async function POST(request) {
     });
   } catch (err) {
     console.error('Evidence upload error:', err);
-    return NextResponse.json({ error: 'Evidence upload processing failed.' }, { status: 500 });
+    return NextResponse.json({
+      error: `Evidence upload processing failed: ${err.message || 'Unknown error'}`,
+    }, { status: 500 });
   }
 }

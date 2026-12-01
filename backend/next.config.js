@@ -9,6 +9,13 @@ const nextConfig = {
   reactStrictMode: true,
   experimental: {
     externalDir: true,
+    serverComponentsExternalPackages: ['tesseract.js', 'tesseract.js-core'],
+    outputFileTracingIncludes: {
+      '/api/evidence/upload': [
+        './node_modules/tesseract.js/**/*',
+        './node_modules/tesseract.js-core/**/*',
+      ],
+    },
   },
   webpack: (config) => {
     config.resolve.alias['@'] = path.resolve(__dirname);

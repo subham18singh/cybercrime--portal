@@ -25,7 +25,11 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    const customMessage = error.response?.data?.message || error.message || 'Network communication error';
+    const customMessage =
+      error.response?.data?.message ||
+      error.response?.data?.error ||
+      error.message ||
+      'Network communication error';
     return Promise.reject(new Error(customMessage));
   }
 );
@@ -55,7 +59,8 @@ export const apiService = {
 
   // Evidence & OCR
   uploadEvidence: (formData) => apiClient.post('/evidence/upload', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
+    headers: { 'Content-Type': undefined },
+    timeout: 60000,
   }),
   performOCR: (evidenceId) => apiClient.post('/evidence/ocr', { evidenceId }),
   redactEvidence: (evidenceId, sensitiveBoxes) => apiClient.post('/evidence/redact', { evidenceId, sensitiveBoxes }),

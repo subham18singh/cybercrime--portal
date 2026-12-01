@@ -25,7 +25,8 @@ export const EvidencePage = () => {
   ];
 
   const handleFileUpload = async (e) => {
-    const files = e.target.files;
+    const input = e.target;
+    const files = input.files;
     if (!files || files.length === 0) return;
 
     const file = files[0];
@@ -44,6 +45,7 @@ export const EvidencePage = () => {
       setUploadError(err.message || 'Evidence upload failed.');
     } finally {
       setUploading(false);
+      input.value = '';
     }
   };
 
