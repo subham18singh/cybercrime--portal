@@ -250,22 +250,23 @@ async function runGeminiVision(buffer, mimetype) {
  */
 async function classifyOcrTextWithGroq(groq, ocrText, rawFilename) {
   if (!ocrText || ocrText.trim().length < 10) return null;
-  try {
-    const model = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
-    const completion = await groq.chat.completions.create({
-      model,
-      messages: [
-        { role: 'user', content: buildForensicPrompt(`Filename: ${rawFilename}\n${ocrText}`) },
-      ],
-      temperature: 0.1,
-      response_format: { type: 'json_object' },
-    });
-    const responseText = completion.choices[0]?.message?.content;
-    if (responseText) {
-      return JSON.parse(responseText);
+  for (const model of [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'].filter(Boolean)) {
+    try {
+      const completion = await groq.chat.completions.create({
+        model,
+        messages: [
+          { role: 'user', content: buildForensicPrompt(`Filename: ${rawFilename}\n${ocrText}`) },
+        ],
+        temperature: 0.1,
+        response_format: { type: 'json_object' },
+      });
+      const responseText = completion.choices[0]?.message?.content;
+      if (responseText) {
+        return JSON.parse(responseText);
+      }
+    } catch (err) {
+      console.warn(`Groq OCR text classification ("${model}") failed:`, err.message);
     }
-  } catch (err) {
-    console.warn('Groq OCR text classification failed:', err.message);
   }
   return null;
 }

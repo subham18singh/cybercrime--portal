@@ -93,10 +93,25 @@ export async function processChatMessageWithGroq({
 
     const candidateModels = Array.from(new Set([
       process.env.GROQ_MODEL,
-      'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant',
-      'qwen/qwen3-32b',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'qwen/qwen3.8-27b',
     ].filter(Boolean)));
+
+    // Dynamically discover active chat models from Groq in case static models rotate
+    try {
+      const modelList = await groq.models.list();
+      const dynamicChatModels = (modelList?.data || [])
+        .map((m) => m.id)
+        .filter((id) => !/whisper|tts|guard|safeguard|prompt-guard|orpheus/i.test(id));
+      for (const id of dynamicChatModels) {
+        if (!candidateModels.includes(id)) {
+          candidateModels.push(id);
+        }
+      }
+    } catch {
+      // Proceed with static candidate list
+    }
 
     let responseContent = null;
     let usedModel = candidateModels[0];
@@ -130,12 +145,16 @@ export async function processChatMessageWithGroq({
       throw lastError || new Error('GROQ_EMPTY_RESPONSE');
     }
 
-    const rawJson = JSON.parse(responseContent);
+    const cleanedContent = responseContent.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    const rawJson = JSON.parse(cleanedContent);
     const validIntents = ['answer', 'question', 'correction', 'off_topic', 'greeting'];
+    const rawCrimeType = typeof rawJson.crimeType === 'string' && rawJson.crimeType.trim() && rawJson.crimeType !== 'null'
+      ? rawJson.crimeType.trim().toLowerCase()
+      : null;
     const sanitizedJson = {
       language: typeof rawJson.language === 'string' && rawJson.language.trim() ? rawJson.language.trim() : (language || 'en'),
       intent: validIntents.includes(rawJson.intent) ? rawJson.intent : 'answer',
-      crimeType: typeof rawJson.crimeType === 'string' && rawJson.crimeType.trim() && rawJson.crimeType !== 'null' ? rawJson.crimeType.trim() : null,
+      crimeType: rawCrimeType,
       extracted: rawJson.extracted && typeof rawJson.extracted === 'object' && !Array.isArray(rawJson.extracted) ? rawJson.extracted : {},
       reply: typeof rawJson.reply === 'string' && rawJson.reply.trim() ? rawJson.reply.trim() : 'Thank you. I have recorded these incident details.',
     };
