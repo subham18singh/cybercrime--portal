@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import crypto from 'crypto';
+import { connectDB } from '@/lib/db';
 
 const ComplaintSchema = new mongoose.Schema(
   {
@@ -91,6 +92,7 @@ export async function createComplaintRecord(data) {
 
   inMemoryComplaints.set(complaintId, record);
 
+  await connectDB();
   if (mongoose.connection.readyState === 1) {
     try {
       const doc = await ComplaintModel.create(record);
@@ -104,6 +106,7 @@ export async function createComplaintRecord(data) {
 }
 
 export async function getComplaintRecord(complaintId) {
+  await connectDB();
   if (mongoose.connection.readyState === 1) {
     try {
       const doc = await ComplaintModel.findOne({ complaintId });
@@ -123,6 +126,7 @@ export async function updateComplaintRecord(complaintId, updates) {
   };
   inMemoryComplaints.set(complaintId, updated);
 
+  await connectDB();
   if (mongoose.connection.readyState === 1) {
     try {
       const doc = await ComplaintModel.findOneAndUpdate(
@@ -138,6 +142,7 @@ export async function updateComplaintRecord(complaintId, updates) {
 }
 
 export async function listAllComplaints(limit = 20) {
+  await connectDB();
   if (mongoose.connection.readyState === 1) {
     try {
       const docs = await ComplaintModel.find().sort({ createdAt: -1 }).limit(limit);

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { connectDB } from '@/lib/db';
 
 const ChatMessageSchema = new mongoose.Schema({
   sender: {
@@ -71,6 +72,7 @@ export const ChatSessionModel =
   mongoose.models.ChatSession || mongoose.model('ChatSession', ChatSessionSchema);
 
 export async function getSession(sessionId) {
+  await connectDB();
   if (mongoose.connection.readyState === 1) {
     try {
       const session = await ChatSessionModel.findOne({ sessionId });
@@ -98,6 +100,7 @@ export async function saveSession(sessionId, sessionData) {
 
   inMemorySessions.set(sessionId, data);
 
+  await connectDB();
   if (mongoose.connection.readyState === 1) {
     try {
       await ChatSessionModel.findOneAndUpdate(
@@ -115,6 +118,7 @@ export async function saveSession(sessionId, sessionData) {
 
 export async function deleteSession(sessionId) {
   inMemorySessions.delete(sessionId);
+  await connectDB();
   if (mongoose.connection.readyState === 1) {
     try {
       await ChatSessionModel.deleteOne({ sessionId });
