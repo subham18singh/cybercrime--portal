@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
+import { connectDB, getDBStatus } from '@/lib/db';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  await connectDB();
+  const db = getDBStatus();
+
   return NextResponse.json({
     status: 'online',
     system: 'CYBERSHIELD AI Intelligence Backend',
@@ -10,7 +16,8 @@ export async function GET() {
       ai_engine: 'ready',
       ocr_service: 'ready',
       timeline_synthesizer: 'ready',
-      database: 'ready',
+      database: db.connected ? 'mongodb_connected' : 'memory_fallback',
     },
+    databaseDetail: db,
   });
 }
